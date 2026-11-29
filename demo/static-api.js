@@ -1,23 +1,33 @@
 'use strict';
 window.StaticLiquidity = (() => {
   const release = typeof document==='undefined'?null:document.querySelector('meta[name="app-release"]')?.content;
-  let updateNotice;
+  let updateNotice, checkingRelease;
   async function checkRelease() {
-    if (!release || document.hidden || updateNotice) return;
+    if (!release || document.hidden || updateNotice || checkingRelease) return;
+    checkingRelease=true;
     try {
       const response=await fetch('/release.json',{cache:'no-store'});
-      if (!response.ok || (await response.json()).release===release) return;
-      if (updateNotice) return;
-      updateNotice=document.createElement('button');
-      updateNotice.className='button secondary';
-      updateNotice.textContent='Đã có bản web mới · Tải lại trang';
-      updateNotice.onclick=()=>location.reload();
-      document.querySelector('main')?.prepend(updateNotice);
-    } catch {}
+      if (!response.ok) return;
+      const latest=(await response.json()).release;
+      if (latest===release || !/^[a-f0-9]{12}$/.test(latest)) return;
+      updateNotice=document.createElement('a');
+      updateNotice.className='button primary web-update-notice';
+      updateNotice.textContent='Có bản web mới · Mở bản mới';
+      const updateUrl=()=>{
+        const url=new URL(location.href);
+        url.searchParams.set('v',latest);
+        updateNotice.href=url.href;
+      };
+      updateUrl();
+      window.addEventListener('hashchange',updateUrl);
+      document.body.append(updateNotice);
+    } catch {} finally { checkingRelease=false; }
   }
   if(release){
     document.addEventListener('visibilitychange',checkRelease);
-    setInterval(checkRelease,300000);
+    window.addEventListener('hashchange',checkRelease);
+    setInterval(checkRelease,60000);
+    checkRelease();
   }
   const unavailable = 'Tính năng này cần dữ liệu SSI trong ứng dụng chạy trên máy.';
   const numeric = value=>value==null||value===''||!Number.isFinite(Number(value))?null:Number(value);

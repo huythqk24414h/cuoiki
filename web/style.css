@@ -169,6 +169,8 @@ input,select,textarea{color-scheme:light}.demo-login{width:min(480px,calc(100vw 
 #manual-analysis .manual-scenario-selected{background:var(--color-info-soft);font-weight:700}
 #manual-ai-output{border-left:3px solid var(--color-primary);padding:1px 14px;margin:12px 0}
 #manual-ai-output li+li{margin-top:8px}
+#manual-analysis{scroll-margin-top:18px}
+.web-update-notice{position:fixed;right:18px;bottom:18px;z-index:100;max-width:calc(100% - 36px);box-shadow:0 2px 12px #0004}
 .rv20-summary .card{margin:0}
 .rv20-summary p{margin:8px 0}
 .rv20-result{display:flex;align-items:center;flex-wrap:wrap;gap:10px}

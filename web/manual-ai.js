@@ -69,6 +69,10 @@
     q('manual-codex-status').textContent = '';
     const panel = q('manual-analysis');
     panel.hidden = !current;
+    const version = document.querySelector('meta[name="app-release"]')?.content;
+    q('manual-analysis-source').textContent = current
+      ? `${current.payload.symbol} · Ảnh nhập tay ${new Date(current.payload.event_time).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} ICT${version?' · Bản web '+version:''}`
+      : '';
     const quantity = Number(q('sweep-quantity').value), side = q('sweep-side').value;
     report = current && Number.isSafeInteger(quantity) && quantity > 0 ? buildReport(current,quantity,side) : null;
     q('manual-analysis-table').hidden = !report;
@@ -90,6 +94,10 @@
   window.addEventListener('manual-result-change', event => {
     current = event.detail;
     renderReport();
+  });
+  q('manual-analysis-jump').addEventListener('click', () => {
+    q('manual-analysis').scrollIntoView({block:'start'});
+    q('manual-analysis-title').focus({preventScroll:true});
   });
   ['sweep-quantity','sweep-side'].forEach(id=>q(id).addEventListener('input',renderReport));
 
