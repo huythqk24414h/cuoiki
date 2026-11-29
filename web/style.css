@@ -171,6 +171,11 @@ input,select,textarea{color-scheme:light}.demo-login{width:min(480px,calc(100vw 
 #manual-ai-output li+li{margin-top:8px}
 #manual-analysis{scroll-margin-top:18px}
 .web-update-notice{position:fixed;right:18px;bottom:18px;z-index:100;max-width:calc(100% - 36px);box-shadow:0 2px 12px #0004}
+#manual-compare{grid-column:1/-1}
+#manual-compare .toolbar{margin:12px 0}
+#manual-compare .toolbar label{flex:1 1 140px;min-width:0}
+#manual-compare .toolbar select{width:100%}
+#manual-compare-plot{width:100%;height:430px;margin:12px 0}
 .rv20-summary .card{margin:0}
 .rv20-summary p{margin:8px 0}
 .rv20-result{display:flex;align-items:center;flex-wrap:wrap;gap:10px}

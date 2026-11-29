@@ -96,6 +96,7 @@ class Handler(BaseHTTPRequestHandler):
                  '/themes.js': ('themes.js', 'text/javascript; charset=utf-8'),
                  '/calculator-core.js': ('calculator-core.js', 'text/javascript; charset=utf-8'),
                  '/manual-ai.js': ('manual-ai.js', 'text/javascript; charset=utf-8'),
+                 '/manual-compare.js': ('manual-compare.js', 'text/javascript; charset=utf-8'),
                  '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                  '/symbol-analysis.js': ('symbol-analysis.js', 'text/javascript; charset=utf-8'),
                  '/vn30-brief.js': ('vn30-brief.js', 'text/javascript; charset=utf-8'),

@@ -59,7 +59,10 @@ function readManualHistory() {
 }
 let manualHistory = readManualHistory();
 let manualHistoryId = manualHistory[0]?.id;
-window.ManualBookHistory = { selected: () => manualHistory.find(entry => entry.id === manualHistoryId) || manualHistory[0] };
+window.ManualBookHistory = {
+  selected: () => manualHistory.find(entry => entry.id === manualHistoryId) || manualHistory[0],
+  entries: () => [...manualHistory],
+};
 
 function renderManualHistory() {
   const list = $('#manual-history-list');

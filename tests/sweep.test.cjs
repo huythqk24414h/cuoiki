@@ -21,3 +21,11 @@ test('shortfall preserves the filled fraction and suppresses full-order slippage
   assert.deepEqual(result, {requested:40, filled:31, remaining:9, vwap:3184/31, slippageBps:null, fillRatio:31/40});
   assert.throws(() => simulateSweep(book, 'buy', .5));
 });
+
+test('optional trace reproduces each level including the unused levels', () => {
+  const {execution, midpoint, ...outcome}=simulateSweep(book,'buy',15,{trace:true});
+  assert.deepEqual(outcome,simulateSweep(book,'buy',15));
+  assert.equal(midpoint,101);
+  assert.deepEqual(execution.map(row=>row.filled),[10,5,0]);
+  assert.equal(execution.reduce((sum,row)=>sum+Number(row.price)*row.filled,0)/outcome.filled,outcome.vwap);
+});
