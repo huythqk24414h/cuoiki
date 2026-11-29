@@ -48,10 +48,86 @@ async function request(url, options = {}) {
   }finally{clearTimeout(timer);callerSignal?.removeEventListener('abort',abort);}
 }
 
+const manualHistoryKey = 'liquiditylab:manual-books:v1';
+function readManualHistory() {
+  try {
+    const entries = JSON.parse(localStorage.getItem(manualHistoryKey) || '[]');
+    return Array.isArray(entries) ? entries.filter(entry => entry?.id && entry.savedAt &&
+      entry.payload?.source === 'manual' && entry.payload.bids?.length && entry.payload.asks?.length &&
+      entry.result?.levels).slice(0, 20) : [];
+  } catch { return []; }
+}
+let manualHistory = readManualHistory();
+let manualHistoryId = manualHistory[0]?.id;
+window.ManualBookHistory = { selected: () => manualHistory.find(entry => entry.id === manualHistoryId) || manualHistory[0] };
+
+function renderManualHistory() {
+  const list = $('#manual-history-list');
+  list.replaceChildren(...manualHistory.map(entry => {
+    const option = document.createElement('option');
+    option.value = entry.id;
+    option.textContent = `${entry.payload.symbol} · ${new Date(entry.savedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} ICT`;
+    return option;
+  }));
+  const selected = window.ManualBookHistory.selected();
+  if (selected) list.value = selected.id;
+  list.disabled = $('#manual-history-open').disabled = $('#manual-history-delete').disabled = !selected;
+  $('#manual-history-status').textContent = selected ? `${manualHistory.length}/20 sổ lệnh trên trình duyệt này.` : 'Chưa có lần tính nào được lưu.';
+  window.dispatchEvent(new Event('manual-history-change'));
+}
+
+function persistManualHistory(entries) {
+  try {
+    localStorage.setItem(manualHistoryKey, JSON.stringify(entries));
+    manualHistory = entries;
+    renderManualHistory();
+    return true;
+  } catch {
+    $('#manual-history-status').textContent = 'Trình duyệt không cho cập nhật kho lịch sử.';
+    return false;
+  }
+}
+
+function saveManualBook(payload, result) {
+  const id = crypto.randomUUID();
+  const entry = {id, savedAt: new Date().toISOString(), payload, result};
+  manualHistoryId = id;
+  const entries = [entry, ...manualHistory].slice(0, 20);
+  if (persistManualHistory(entries)) return true;
+  manualHistory = entries;
+  renderManualHistory();
+  $('#manual-history-status').textContent = 'Bộ nhớ trình duyệt không ghi được. Lần tính chỉ còn trong trang này.';
+  return false;
+}
+
+$('#manual-history-list').addEventListener('change', event => {
+  manualHistoryId = event.target.value;
+  window.dispatchEvent(new Event('manual-history-change'));
+});
+$('#manual-history-open').addEventListener('click', () => {
+  const entry = window.ManualBookHistory.selected();
+  if (!entry) return;
+  chooseInputMode('json');
+  $('#payload').value = JSON.stringify(entry.payload, null, 2);
+  renderResult(entry.result, entry.payload);
+  lastResult = entry.result;
+  toast('Đã mở lại đầu vào và kết quả đã lưu.');
+});
+$('#manual-history-delete').addEventListener('click', () => {
+  const entry = window.ManualBookHistory.selected();
+  if (entry) persistManualHistory(manualHistory.filter(item => item.id !== entry.id));
+});
+window.addEventListener('storage', event => {
+  if (event.key !== manualHistoryKey && event.key !== null) return;
+  manualHistory = readManualHistory();
+  renderManualHistory();
+});
+renderManualHistory();
+
 function resetResult() {
   draftVersion += 1;
   lastResult = null;
-  window.dispatchEvent(new CustomEvent('manual-book-updated',{detail:null}));
+  window.dispatchEvent(new Event('manual-result-change'));
   for (const id of ['result','snapshot','insight','calc-error']) $(`#${id}`).hidden = true;
   for (const id of ['result-empty','snapshot-empty','insight-empty']) $(`#${id}`).hidden = false;
   $('#snapshot-empty').textContent = 'Biểu đồ chỉ xuất hiện sau phép tính hợp lệ.';
@@ -87,7 +163,7 @@ $('#clear').addEventListener('click', () => {
   $('#book-form').reset();
   resetResult();
   (inputMode === 'visual' ? $('#manual-symbol') : $('#payload')).focus();
-  toast('Đã xóa cả hai bản nháp và kết quả trong phiên.');
+  toast('Đã xóa bản nháp. Các lần tính đã lưu vẫn nằm trong Lịch sử.');
 });
 
 function readManualForm() {
@@ -106,6 +182,7 @@ function renderSnapshot(payload, result) {
   const series = calculator.cumulativeLevels(payload);
   const max = Math.max(...series.bids.map(x => x.cumulativeValue), ...series.asks.map(x => x.cumulativeValue));
   const outer = $('#snapshot-bars');
+  outer.firstElementChild?._disposeDepth?.();
   outer.replaceChildren();
   if (!(max > 0) || !Number.isFinite(max)) {
     $('#snapshot-empty').textContent = 'Giá trị vượt độ chính xác biểu đồ. Xem kết quả và JSON từ engine; không vẽ thanh thay thế.';
@@ -152,8 +229,9 @@ function renderResult(result, payload) {
     try {
       const sweep = calculator.simulateSweep(payload, $('#sweep-side').value, $('#sweep-quantity').value);
       const format = value => value.toLocaleString('vi-VN', {maximumFractionDigits: 4});
+      const half = Number(result.spread_bps) / 2;
       const slippage = sweep.slippageBps == null ? 'Chưa đủ khối lượng để tính trượt giá toàn lệnh'
-        : 'Trượt giá so với giá giữa ' + format(sweep.slippageBps) + ' bps';
+        : `Chi phí so với giá giữa ${format(sweep.slippageBps)} bps = nửa spread ${format(half)} bps + phần dùng mức sâu hơn ${format(Math.max(0, sweep.slippageBps-half))} bps`;
       sweepOutput.textContent = 'Khớp mô phỏng ' + format(sweep.filled) + '/' + format(sweep.requested) +
         ' cp (' + format(sweep.fillRatio * 100) + '%) · Còn thiếu ' + format(sweep.remaining) +
         ' cp · VWAP phần khớp ' + (sweep.vwap == null ? '—' : format(sweep.vwap) + ' VND/cp') + ' · ' + slippage + '.';
@@ -164,6 +242,7 @@ function renderResult(result, payload) {
   $('#result-values').replaceChildren();
   const fmt = calculator.formatDecimal;
   const values = [['Độ sâu mua', `${fmt(result.bid_depth_vnd,4)} VND`], ['Độ sâu bán', `${fmt(result.ask_depth_vnd,4)} VND`],
+    ['Giá giữa', `${fmt(result.mid_vnd_per_share,4)} VND/cp`],
     ['Spread tuyệt đối', `${fmt(result.spread_vnd_per_share,4)} VND/cp`],
     ['Spread tương đối', `${fmt(result.spread_bps,4)} bps`], ['Imbalance theo giá trị', fmt(result.imbalance,6)],
     ['Tổng độ sâu hai phía', `${fmt(result.total_depth_vnd,4)} VND`],
@@ -180,6 +259,7 @@ function renderResult(result, payload) {
   for (const id of ['result-empty','insight-empty']) $(`#${id}`).hidden=true;
   $('#snapshot').hidden = !hasChart;
   $('#snapshot-empty').hidden = hasChart;
+  window.dispatchEvent(new CustomEvent('manual-result-change',{detail:result}));
 }
 
 $('#book-form').addEventListener('submit', async event => {
@@ -197,8 +277,7 @@ $('#book-form').addEventListener('submit', async event => {
     if (draftVersion !== version) return;
     renderResult(result,payload);
     lastResult=result;
-    window.dispatchEvent(new CustomEvent('manual-book-updated',{detail:{payload,result}}));
-    toast('Đã tính từ dữ liệu nhập tay. Kết quả không được đưa vào màn hình thị trường.');
+    toast(saveManualBook(payload,result) ? 'Đã tính và lưu vào lịch sử của trình duyệt.' : 'Đã tính. Lần tính còn trong trang này.');
   } catch(error) {
     if (draftVersion !== version) return;
     if(inputMode==='visual' && (error.httpStatus==null||error.httpStatus===422) && !['TimeoutError','AbortError','TypeError'].includes(error.name)){

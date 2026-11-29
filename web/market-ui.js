@@ -122,11 +122,16 @@
     }
     window.LiquidityDepthChart.render(q('#book-chart'),payload,label);
   }
-  window.addEventListener('manual-book-updated',event=>{
-    manual=event.detail?structuredClone(event.detail):null;
+  function syncManualBook(){
+    manual=window.ManualBookHistory.selected();
     q('#book-manual').disabled=!manual;
-    if(!manual){manualMode=false;blankBook('Bản nhập tay đã thay đổi hoặc bị xóa. Tính lại để xem snapshot MANUAL mới.');}
-  });
+    if(manualMode&&location.hash==='#book'){
+      if(manual)drawBook(manual,'MANUAL');
+      else loadBook();
+    }
+  }
+  window.addEventListener('manual-history-change',syncManualBook);
+  syncManualBook();
   q('#book-manual').addEventListener('click',()=>{if(manual)drawBook(manual,'MANUAL');});
   q('#book-symbol').addEventListener('change',loadBook);q('#book-refresh').addEventListener('click',loadBook);
   window.addEventListener('hashchange',()=>{if(location.hash==='#book'){if(manualMode&&manual)drawBook(manual,'MANUAL');else loadBook();}});

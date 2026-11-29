@@ -330,9 +330,11 @@ window.StaticLiquidity = (() => {
       };
       const total = String(units(bid) + units(ask)).padStart(places+1,'0');
       return {bid_depth_vnd:bid, ask_depth_vnd:ask,
+        mid_vnd_per_share:stats['Mid (VND/cổ phiếu)'],
         total_depth_vnd:places ? total.slice(0,-places)+'.'+total.slice(-places) : total,
         spread_vnd_per_share:stats['Spread (VND/cổ phiếu)'], spread_bps:stats['Spread (bps)'], imbalance:stats.Imbalance,
-        levels:{bid:book.bids.length,ask:book.asks.length}};
+        levels:{bid:book.bids.length,ask:book.asks.length},
+        symbol:book.symbol,source:'manual',contract_version:'1.0',engine_version:'js-bigint-1',available_at:now};
     }
     const endpoint=path.split('/').at(-1);
     if(endpoint==='book') {
