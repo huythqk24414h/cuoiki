@@ -6,9 +6,7 @@
   const calculator = window.LiquidityCalculator;
   const model = globalThis.LanguageModel;
   const options = {expectedInputs:[{type:'text',languages:['en']}],expectedOutputs:[{type:'text',languages:['en']}]};
-  const deadline = Date.parse('2026-12-13T00:00:00+07:00');
   const button = q('manual-ai-run'), status = q('manual-ai-status'), output = q('manual-ai-output');
-  const codex = q('manual-codex-copy');
   let available = false, current, report, pending;
 
   const fmt = (n,d=0) => n.toLocaleString('vi-VN',{maximumFractionDigits:d});
@@ -16,10 +14,8 @@
   const money = n => number(n)+' đồng';
   const sideName = side => side==='buy'?'Mua':'Bán';
 
-  function toggleActions() {
+  function updateButton() {
     button.disabled = !available || !report || Boolean(pending);
-    codex.hidden = Date.now() >= deadline;
-    codex.disabled = !report || codex.hidden;
   }
 
   (async () => {
@@ -28,7 +24,7 @@
     status.textContent = available
       ? 'Gemini Nano đối chiếu các kịch bản ngay trên thiết bị. Chrome có thể tải mô hình ở lần đầu.'
       : 'Thiết bị chưa hỗ trợ Gemini Nano. Các kịch bản và số liệu đối chiếu vẫn có sẵn.';
-    toggleActions();
+    updateButton();
   })();
 
   function buildReport({result,payload}, quantity, side) {
@@ -66,7 +62,6 @@
     pending?.abort();
     output.hidden = true;
     output.replaceChildren();
-    q('manual-codex-status').textContent = '';
     const panel = q('manual-analysis');
     panel.hidden = !current;
     const version = document.querySelector('meta[name="app-release"]')?.content;
@@ -88,7 +83,7 @@
       }));
     }
     if (available) status.textContent = 'Bấm phân tích để Gemini Nano chọn hai điểm cần đọc và một phép đối chiếu tiếp theo.';
-    toggleActions();
+    updateButton();
   }
 
   window.addEventListener('manual-result-change', event => {
@@ -101,23 +96,6 @@
   });
   ['sweep-quantity','sweep-side'].forEach(id=>q(id).addEventListener('input',renderReport));
 
-  codex.addEventListener('click', async () => {
-    if (!report || Date.now()>=deadline) { toggleActions(); return; }
-    const packet = 'Phản biện kết quả sổ lệnh nhập tay của LiquidityLab. Kiểm tra cách diễn giải độ sâu, chênh lệch giá và kết quả quét theo hai chiều. Chỉ dùng dữ liệu bên dưới. Các trường chi phí null nghĩa là thiếu lượng. Nêu mục nào cần kiểm tra thêm; tránh suy diễn giá tương lai hoặc đưa ra khuyến nghị đầu tư.\n\n'+JSON.stringify(report.facts,null,2);
-    try {
-      await navigator.clipboard.writeText(packet);
-      q('manual-codex-status').textContent = 'Đã sao chép. Dán vào một chat Codex để yêu cầu phản biện.';
-    } catch {
-      const link = make('a','');
-      const url = URL.createObjectURL(new Blob([packet],{type:'text/plain;charset=utf-8'}));
-      link.href = url;
-      link.download = 'liquiditylab-codex.txt';
-      link.click();
-      setTimeout(()=>URL.revokeObjectURL(url),1000);
-      q('manual-codex-status').textContent = 'Đã tải hồ sơ để mở trong Codex.';
-    }
-  });
-
   button.addEventListener('click', async () => {
     if (!available || !report || pending) return;
     const selected = report;
@@ -128,7 +106,7 @@
       first:{type:'string',enum:topics}, second:{type:'string',enum:topics}, check:{type:'string',enum:checks},
     },required:['first','second','check'],additionalProperties:false};
     pending = controller;
-    toggleActions();
+    updateButton();
     status.textContent = 'Đang mở Gemini Nano…';
     let session;
     try {
@@ -156,8 +134,8 @@
     } finally {
       session?.destroy();
       if (pending===controller) pending = undefined;
-      toggleActions();
+      updateButton();
     }
   });
-  toggleActions();
+  updateButton();
 })();

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const calculator = require('../web/calculator-core.js');
 
-test('manual analysis shows execution evidence, validates the model and exports until the deadline', async () => {
+test('manual analysis refreshes execution evidence and validates the model response', async () => {
   const nodes = new Map(), events = new Map();
   const element = () => ({children:[],addEventListener(_,handler){this.handle=handler;},
     append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;}});
@@ -16,7 +16,7 @@ test('manual analysis shows execution evidence, validates the model and exports 
   q('sweep-quantity').value='1200';
   q('sweep-side').value='buy';
   const window = {addEventListener:(event,handler)=>events.set(event,handler),LiquidityCalculator:calculator};
-  let prompted, copied, destroyed=0, response='{"first":"capacity","second":"spread","check":"scale_order"}';
+  let prompted, destroyed=0, response='{"first":"capacity","second":"spread","check":"scale_order"}';
   const LanguageModel = {
     availability:async()=> 'available',
     create:async()=>({prompt:async(text,{responseConstraint})=>{
@@ -25,10 +25,8 @@ test('manual analysis shows execution evidence, validates the model and exports 
       return response;
     },destroy(){destroyed++;}}),
   };
-  let now=Date.parse('2026-12-12T23:59:59+07:00');
-  class Clock extends Date { static now(){return now;} }
   vm.runInNewContext(fs.readFileSync(require.resolve('../web/manual-ai.js'),'utf8'),
-    {document,window,LanguageModel,AbortController,Date:Clock,navigator:{clipboard:{writeText:async text=>{copied=text;}}}});
+    {document,window,LanguageModel,AbortController});
   await new Promise(resolve=>setImmediate(resolve));
   const button=q('manual-ai-run'), output=q('manual-ai-output');
   assert.equal(button.disabled,true);
@@ -48,18 +46,12 @@ test('manual analysis shows execution evidence, validates the model and exports 
   assert.equal(output.children[0].children.length,2);
   assert.match(output.children[1].textContent,/Đối chiếu tiếp/);
   assert.doesNotMatch(prompted,/SECRET MARKER/);
-  await q('manual-codex-copy').handle();
-  assert.match(copied,/"requested": 1200/);
-  assert.doesNotMatch(copied,/SECRET MARKER/);
   const second = {...payload,symbol:'TEST-B',asks:[{price:'47050',quantity:'1250'}]};
   events.get('manual-result-change')({detail:{payload:second,result}});
   assert.match(q('manual-analysis-source').textContent,/TEST-B/);
   assert.match(q('manual-analysis-lead').textContent,/Khớp đủ tại giá tốt nhất/);
   assert.equal(output.hidden,true);
   events.get('manual-result-change')({detail:{payload,result}});
-  now+=1000;
-  await q('manual-codex-copy').handle();
-  assert.equal(q('manual-codex-copy').hidden,true);
   q('sweep-quantity').value='300';
   q('sweep-quantity').handle();
   assert.match(q('manual-analysis-lead').textContent,/tăng chi phí 3,5442 bps/);
