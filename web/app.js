@@ -259,7 +259,7 @@ function renderResult(result, payload) {
   for (const id of ['result-empty','insight-empty']) $(`#${id}`).hidden=true;
   $('#snapshot').hidden = !hasChart;
   $('#snapshot-empty').hidden = hasChart;
-  window.dispatchEvent(new CustomEvent('manual-result-change',{detail:result}));
+  window.dispatchEvent(new CustomEvent('manual-result-change',{detail:{result,payload}}));
 }
 
 $('#book-form').addEventListener('submit', async event => {

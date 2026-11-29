@@ -1,45 +1,127 @@
-/* Chrome runs Gemini Nano locally. Only a known explanation topic reaches the UI. */
+/* Analysis uses the calculator's numbers. The device model picks a focus and a follow-up test. */
 (() => {
   'use strict';
-  const button = document.querySelector('#manual-ai-run');
-  const status = document.querySelector('#manual-ai-status');
-  const output = document.querySelector('#manual-ai-output');
-  const topics = ['depth','imbalance','spread'];
-  const options = {expectedInputs:[{type:'text',languages:['en']}],expectedOutputs:[{type:'text',languages:['en']}]};
-  const schema = {
-    type:'object', properties:{topic:{type:'string',enum:topics}}, required:['topic'], additionalProperties:false,
-  };
+  const q = id => document.getElementById(id);
+  const make = (tag, text) => Object.assign(document.createElement(tag), {textContent:text});
+  const calculator = window.LiquidityCalculator;
   const model = globalThis.LanguageModel;
-  let available = false;
-  let result, pending;
+  const options = {expectedInputs:[{type:'text',languages:['en']}],expectedOutputs:[{type:'text',languages:['en']}]};
+  const deadline = Date.parse('2026-12-13T00:00:00+07:00');
+  const button = q('manual-ai-run'), status = q('manual-ai-status'), output = q('manual-ai-output');
+  const codex = q('manual-codex-copy');
+  let available = false, current, report, pending;
 
-  function updateButton() { button.disabled = !available || !result || Boolean(pending); }
+  const fmt = (n,d=0) => n.toLocaleString('vi-VN',{maximumFractionDigits:d});
+  const number = (n,d=0) => calculator.formatDecimal(String(n),d);
+  const money = n => number(n)+' đồng';
+  const sideName = side => side==='buy'?'Mua':'Bán';
+
+  function toggleActions() {
+    button.disabled = !available || !report || Boolean(pending);
+    codex.hidden = Date.now() >= deadline;
+    codex.disabled = !report || codex.hidden;
+  }
+
   (async () => {
     try { available = Boolean(model) && ['available','downloadable','downloading'].includes(await model.availability(options)); }
     catch { available = false; }
     status.textContent = available
-      ? 'Gemini Nano trên thiết bị. Lần đầu Chrome có thể tải mô hình.'
-      : 'Trình duyệt hoặc thiết bị chưa hỗ trợ Gemini Nano. Bạn vẫn có thể xem đầy đủ phần giải thích theo quy tắc.';
-    updateButton();
+      ? 'Gemini Nano đối chiếu các kịch bản ngay trên thiết bị. Chrome có thể tải mô hình ở lần đầu.'
+      : 'Thiết bị chưa hỗ trợ Gemini Nano. Các kịch bản và số liệu đối chiếu vẫn có sẵn.';
+    toggleActions();
   })();
 
-  window.addEventListener('manual-result-change', event => {
+  function buildReport({result,payload}, quantity, side) {
+    const sizes = [...new Set([Math.ceil(quantity/2),quantity,quantity*2].filter(Number.isSafeInteger))];
+    const scenarios = sizes.flatMap(size => ['buy','sell'].map(direction => ({
+      side:direction,...calculator.simulateSweep(payload,direction,size),
+    })));
+    const selected = scenarios.find(row=>row.requested===quantity&&row.side===side);
+    const opposite = scenarios.find(row=>row.requested===quantity&&row.side!==side);
+    const first = Number((side==='buy'?payload.asks:payload.bids)[0].quantity);
+    const scanned = side==='buy'?payload.asks:payload.bids;
+    const capacity = scanned.reduce((sum,level)=>sum+Number(level.quantity),0);
+    const halfSpread = Number(result.spread_bps)/2;
+    const extra = selected.slippageBps==null?null:Math.max(0,selected.slippageBps-halfSpread);
+    const purchase = sideName(side)+' '+fmt(quantity)+' cp';
+    const findings = {
+      spread: `Chênh lệch ở hai giá tốt nhất là ${number(result.spread_vnd_per_share,4)} đồng/cp (${number(result.spread_bps,4)} bps). Với lệnh khớp đủ, có thể dùng ${fmt(halfSpread,4)} bps làm mốc chi phí ở giá tốt nhất.`,
+      depth: `Độ sâu mua ${money(result.bid_depth_vnd)}, bán ${money(result.ask_depth_vnd)}. Mất cân bằng ${number(result.imbalance,6)} phản ánh độ sâu theo giá trị. Để đối chiếu khả năng hấp thụ, so hai phía ở cùng ${fmt(quantity)} cp: ${sideName(side).toLowerCase()} khớp ${fmt(selected.fillRatio*100,2)}%, ${sideName(opposite.side).toLowerCase()} khớp ${fmt(opposite.fillRatio*100,2)}%.`,
+      capacity: `${purchase}. Phía đối ứng có ${fmt(first)} cp ở giá tốt nhất và ${fmt(capacity)} cp trong ${scanned.length} mức đã nhập. ` +
+        (selected.remaining ? `Còn thiếu ${fmt(selected.remaining)} cp; VWAP chỉ tính trên phần khớp. Hãy so với quy mô nhỏ hơn trong bảng.`
+          : quantity>first ? `Khớp đủ; phần sử dụng mức sâu hơn làm tăng chi phí ${fmt(extra,4)} bps so với nửa spread.`
+          : 'Khớp đủ tại giá tốt nhất trong ảnh chụp này.'),
+    };
+    const followups = {
+      compare_sides:'So tỷ lệ khớp và chi phí của hai chiều với cùng khối lượng yêu cầu.',
+      scale_order:'Đọc kết quả khi giảm hoặc tăng lượng yêu cầu, đặc biệt ở dòng bắt đầu thiếu lượng.',
+      inspect_best:'Đối chiếu lượng tại giá tốt nhất với yêu cầu để xác định khi nào phải dùng mức sâu hơn.',
+    };
+    const facts = {side,quantity,first,capacity,spread_bps:result.spread_bps,imbalance:result.imbalance,
+      bid_depth_vnd:result.bid_depth_vnd,ask_depth_vnd:result.ask_depth_vnd,scenarios};
+    return {facts,findings,followups};
+  }
+
+  function renderReport() {
     pending?.abort();
-    result = event.detail;
     output.hidden = true;
-    output.textContent = '';
-    if (available) status.textContent = 'Gemini Nano trên thiết bị. Lần đầu Chrome có thể tải mô hình.';
-    updateButton();
+    output.replaceChildren();
+    q('manual-codex-status').textContent = '';
+    const panel = q('manual-analysis');
+    panel.hidden = !current;
+    const quantity = Number(q('sweep-quantity').value), side = q('sweep-side').value;
+    report = current && Number.isSafeInteger(quantity) && quantity > 0 ? buildReport(current,quantity,side) : null;
+    q('manual-analysis-table').hidden = !report;
+    q('manual-analysis-lead').textContent = report ? report.findings.capacity : 'Nhập khối lượng nguyên dương ở phần Mô phỏng quét để xem các kịch bản.';
+    if (report) {
+      q('manual-analysis-rows').replaceChildren(...report.facts.scenarios.map(row => {
+        const tr = document.createElement('tr');
+        if(row.requested===quantity&&row.side===side) tr.className = 'manual-scenario-selected';
+        tr.append(...[sideName(row.side),fmt(row.requested),fmt(row.filled),fmt(row.remaining),
+          fmt(row.fillRatio*100,2)+'%', row.vwap==null?'—':fmt(row.vwap,2),
+          row.slippageBps==null?'—':fmt(row.slippageBps,4)].map(value=>make('td',value)));
+        return tr;
+      }));
+    }
+    if (available) status.textContent = 'Bấm phân tích để Gemini Nano chọn hai điểm cần đọc và một phép đối chiếu tiếp theo.';
+    toggleActions();
+  }
+
+  window.addEventListener('manual-result-change', event => {
+    current = event.detail;
+    renderReport();
+  });
+  ['sweep-quantity','sweep-side'].forEach(id=>q(id).addEventListener('input',renderReport));
+
+  codex.addEventListener('click', async () => {
+    if (!report || Date.now()>=deadline) { toggleActions(); return; }
+    const packet = 'Phản biện kết quả sổ lệnh nhập tay của LiquidityLab. Kiểm tra cách diễn giải độ sâu, chênh lệch giá và kết quả quét theo hai chiều. Chỉ dùng dữ liệu bên dưới. Các trường chi phí null nghĩa là thiếu lượng. Nêu mục nào cần kiểm tra thêm; tránh suy diễn giá tương lai hoặc đưa ra khuyến nghị đầu tư.\n\n'+JSON.stringify(report.facts,null,2);
+    try {
+      await navigator.clipboard.writeText(packet);
+      q('manual-codex-status').textContent = 'Đã sao chép. Dán vào một chat Codex để yêu cầu phản biện.';
+    } catch {
+      const link = make('a','');
+      const url = URL.createObjectURL(new Blob([packet],{type:'text/plain;charset=utf-8'}));
+      link.href = url;
+      link.download = 'liquiditylab-codex.txt';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      q('manual-codex-status').textContent = 'Đã tải hồ sơ để mở trong Codex.';
+    }
   });
 
   button.addEventListener('click', async () => {
-    if (!available || !result || pending) return;
-    const selected = result;
+    if (!available || !report || pending) return;
+    const selected = report;
     const controller = new AbortController();
     const {signal} = controller;
+    const topics = Object.keys(selected.findings), checks = Object.keys(selected.followups);
+    const schema = {type:'object',properties:{
+      first:{type:'string',enum:topics}, second:{type:'string',enum:topics}, check:{type:'string',enum:checks},
+    },required:['first','second','check'],additionalProperties:false};
     pending = controller;
-    updateButton();
-    status.textContent = 'Đang chuẩn bị mô hình trên thiết bị…';
+    toggleActions();
+    status.textContent = 'Đang mở Gemini Nano…';
     let session;
     try {
       session = await model.create({...options,signal,monitor(monitor) {
@@ -48,29 +130,26 @@
         });
       }});
       if (signal.aborted) return;
-      status.textContent = 'Đang chọn chỉ báo để giải thích trước…';
-      const facts = {
-        bid_depth_vnd:selected.bid_depth_vnd, ask_depth_vnd:selected.ask_depth_vnd,
-        imbalance:selected.imbalance, spread_bps:selected.spread_bps, levels:selected.levels,
-      };
+      status.textContent = 'Đang đối chiếu các kịch bản…';
       const response = await session.prompt(
-        'Choose the most informative topic to explain first in this hypothetical order book. Use depth for displayed liquidity, imbalance for marked bid/ask asymmetry, and spread for the best-price gap. Choose only a topic. Measurements: '+JSON.stringify(facts),
+        'Review hypothetical execution. Rank two different topics based on the supplied evidence: capacity (shortfalls or walking beyond best price), depth (asymmetry between sides and fills), spread (cost benchmark). Then choose a next comparison: compare_sides, scale_order, inspect_best. Use the requested side and size as anchor. Output codes only. '+JSON.stringify(selected.facts),
         {responseConstraint:schema,signal},
       );
       if (signal.aborted) return;
-      const {topic} = JSON.parse(response);
-      const index = topics.indexOf(topic);
-      if (index === -1) throw new Error('Unsupported explanation topic');
-      const labels = ['Độ sâu niêm yết','Mất cân bằng hai phía','Chênh lệch giá tốt nhất'];
-      output.textContent = labels[index]+' · '+window.LiquidityCalculator.describeResult(selected)[index];
+      const {first,second,check} = JSON.parse(response);
+      if (first===second||!topics.includes(first)||!topics.includes(second)||!checks.includes(check)) throw Error('Invalid analysis plan');
+      const items = make('ol','');
+      items.append(make('li',selected.findings[first]),make('li',selected.findings[second]));
+      output.replaceChildren(items,make('p','Đối chiếu tiếp: '+selected.followups[check]));
       output.hidden = false;
-      status.textContent = 'Gemini Nano đã chọn chỉ báo. Diễn giải lấy từ kết quả do bộ tính xác định.';
+      status.textContent = 'Gemini Nano đã chọn hai điểm cần đọc từ các kịch bản đã tính.';
     } catch {
-      if (!signal.aborted) status.textContent = 'Chưa chạy được Gemini Nano. Phần giải thích theo quy tắc vẫn dùng được.';
+      if (!signal.aborted) status.textContent = 'Chưa chạy được Gemini Nano. Bạn có thể đọc các kịch bản bên trên.';
     } finally {
       session?.destroy();
-      if (pending === controller) pending = undefined;
-      updateButton();
+      if (pending===controller) pending = undefined;
+      toggleActions();
     }
   });
+  toggleActions();
 })();

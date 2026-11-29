@@ -164,6 +164,11 @@ input,select,textarea{color-scheme:light}.demo-login{width:min(480px,calc(100vw 
 #book-chart:not(:has(.professional-chart,.chart-frame)){min-height:0;padding:10px 0}
 #book-chart .professional-chart{max-width:100%}
 .rv20-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 16px}
+#manual-analysis{margin-top:18px;border-top:1px solid var(--color-border);padding-top:14px}
+#manual-analysis td{font-variant-numeric:tabular-nums}
+#manual-analysis .manual-scenario-selected{background:var(--color-info-soft);font-weight:700}
+#manual-ai-output{border-left:3px solid var(--color-primary);padding:1px 14px;margin:12px 0}
+#manual-ai-output li+li{margin-top:8px}
 .rv20-summary .card{margin:0}
 .rv20-summary p{margin:8px 0}
 .rv20-result{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
