@@ -1,10 +1,34 @@
 import unittest
 from datetime import datetime
 from unittest.mock import patch
+from scripts.capture_order_book import can_capture, main as capture_order_book
 from scripts.reconcile_collectors import VN, active, reconcile
 
 
 class CollectorRecoveryTests(unittest.TestCase):
+    def test_capture_window_includes_preopen_and_excludes_close_and_weekends(self):
+        for day, hour, minute, session, expected in (
+            (30, 8, 57, "morning", True),
+            (30, 11, 29, "morning", True),
+            (30, 11, 30, "morning", False),
+            (30, 12, 57, "afternoon", True),
+            (30, 14, 44, "afternoon", True),
+            (30, 14, 45, "afternoon", False),
+            (29, 9, 0, "morning", False),
+        ):
+            with self.subTest(day=day, hour=hour, minute=minute, session=session):
+                self.assertEqual(can_capture(datetime(2026, 11, day, hour, minute, tzinfo=VN), session), expected)
+
+    def test_late_scheduled_capture_does_not_authenticate_or_request_archiving(self):
+        with patch("scripts.capture_order_book.datetime") as clock, \
+                patch("scripts.capture_order_book.SSIReadonly") as client, \
+                patch("scripts.capture_order_book.set_output") as output, \
+                patch.dict("os.environ", {"SSI_CAPTURE_SESSION": "morning", "GITHUB_EVENT_NAME": "schedule"}):
+            clock.now.return_value = datetime(2026, 11, 30, 17, 44, tzinfo=VN)
+            capture_order_book()
+        client.assert_not_called()
+        output.assert_not_called()
+
     def test_missing_afternoon_starts_capture_and_both_chart_collectors(self):
         with patch("scripts.reconcile_collectors.active", return_value=False), patch("scripts.reconcile_collectors.github", return_value={"workflow_runs":[]}) as dispatch:
             started = reconcile(datetime(2026,11,18,13,20,tzinfo=VN))

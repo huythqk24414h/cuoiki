@@ -15,7 +15,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ssi-live-capture-${{ (github.event_name == 'push' || github.event.schedule == '57 5 * * 1-5' || github.event.schedule == '7 6 * * 1-5') && 'afternoon' || inputs.session || 'morning' }}
+  group: ssi-live-capture-${{ (github.event.schedule == '57 5 * * 1-5' || github.event.schedule == '7 6 * * 1-5') && 'afternoon' || inputs.session || 'morning' }}
   cancel-in-progress: false
 jobs:
   morning:
@@ -38,10 +38,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check Vietnam capture window
+        id: window
+        working-directory: ssi-capture
+        run: python -m scripts.capture_order_book --check-window
       - name: Install SSI SDK
+        if: steps.window.outputs.eligible == 'true'
         working-directory: ssi-capture
         run: python -m pip install -r requirements-ssi.txt
       - name: Prepare research release before capture
+        if: steps.window.outputs.eligible == 'true'
         continue-on-error: true
         working-directory: ssi-capture
         env:
@@ -49,17 +55,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: python -m scripts.archive_capture_release --prepare
       - name: Capture order book
+        id: capture
+        if: steps.window.outputs.eligible == 'true'
         working-directory: ssi-capture
         run: python -m scripts.capture_order_book
       - name: Preserve raw research samples in Releases
-        if: always()
+        if: always() && steps.capture.outputs.attempted == 'true'
         working-directory: ssi-capture
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: python -m scripts.archive_capture_release --require-raw
       - name: Temporary compressed evidence backup
-        if: always()
+        if: always() && steps.capture.outputs.attempted == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ssi-backup-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
@@ -69,7 +77,7 @@ jobs:
           retention-days: 2
           if-no-files-found: warn
   afternoon:
-    if: ${{ github.event_name == 'push' || github.event.schedule == '57 5 * * 1-5' || github.event.schedule == '7 6 * * 1-5' || inputs.session == 'afternoon' }}
+    if: ${{ github.event.schedule == '57 5 * * 1-5' || github.event.schedule == '7 6 * * 1-5' || inputs.session == 'afternoon' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
@@ -88,10 +96,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check Vietnam capture window
+        id: window
+        working-directory: ssi-capture
+        run: python -m scripts.capture_order_book --check-window
       - name: Install SSI SDK
+        if: steps.window.outputs.eligible == 'true'
         working-directory: ssi-capture
         run: python -m pip install -r requirements-ssi.txt
       - name: Prepare research release before capture
+        if: steps.window.outputs.eligible == 'true'
         continue-on-error: true
         working-directory: ssi-capture
         env:
@@ -99,17 +113,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: python -m scripts.archive_capture_release --prepare
       - name: Capture order book
+        id: capture
+        if: steps.window.outputs.eligible == 'true'
         working-directory: ssi-capture
         run: python -m scripts.capture_order_book
       - name: Preserve raw research samples in Releases
-        if: always()
+        if: always() && steps.capture.outputs.attempted == 'true'
         working-directory: ssi-capture
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: python -m scripts.archive_capture_release --require-raw
       - name: Temporary compressed evidence backup
-        if: always()
+        if: always() && steps.capture.outputs.attempted == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ssi-backup-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}

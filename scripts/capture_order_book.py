@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 import time
 from datetime import datetime, time as clock_time, timedelta
 from decimal import Decimal, InvalidOperation
@@ -16,6 +17,21 @@ from src.ssi_client import SSIReadonly
 from src.depth_watch import source_sample, source_window
 
 LIVE_PUBLISH_SECONDS = 8
+SESSION_WINDOWS = {
+    "morning": (clock_time(6), clock_time(9), clock_time(11, 30)),
+    "afternoon": (clock_time(9), clock_time(13), clock_time(14, 45)),
+}
+
+
+def can_capture(now, session):
+    earliest, _, closes = SESSION_WINDOWS[session]
+    return now.weekday() < 5 and earliest <= now.time() < closes
+
+
+def set_output(name, value):
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as step_output:
+            print(f"{name}={value}", file=step_output)
 
 
 def full_book(quote):
@@ -29,6 +45,15 @@ def full_book(quote):
 
 
 def main():
+    now = datetime.now(VN)
+    session = os.environ.get("SSI_CAPTURE_SESSION", "morning")
+    if not can_capture(now, session):
+        print(f"SSI {session}: outside the capture window at {now.isoformat()}.", flush=True)
+        return
+    set_output("attempted", "true")
+    _, opens, closes = SESSION_WINDOWS[session]
+    deadline = datetime.combine(now.date(), closes, VN)
+
     client = SSIReadonly()
     try:
         client.authenticate()
@@ -40,24 +65,6 @@ def main():
         raise SystemExit("SSI did not return 30 valid VN30 constituents.")
     print("SSI VN30:", ",".join(symbols), flush=True)
 
-    now = datetime.now(VN)
-    if now.weekday() >= 5:
-        print("Weekend in Vietnam. Select a trading day.")
-        return
-    session = os.environ.get("SSI_CAPTURE_SESSION", "morning")
-    windows = {"morning":(clock_time(9), clock_time(11, 30)),
-               "afternoon":(clock_time(13), clock_time(14, 45))}
-    opens, closes = windows[session]
-    earliest = clock_time(6) if session == "morning" else clock_time(9)
-    if now.time() < earliest:
-        if os.environ.get("GITHUB_EVENT_NAME") == "push":
-            print("Deployment is before the afternoon scheduling window; regular schedule remains enabled.", flush=True)
-            return
-        raise SystemExit(f"Start {session} at or after {earliest:%H:%M} ICT.")
-    deadline = datetime.combine(now.date(), closes, VN)
-    if now >= deadline:
-        print(f"SSI {session}: session has ended; no capture.", flush=True)
-        return
     capture_session(symbols, now.date(), opens, deadline, session)
 
 
@@ -226,4 +233,11 @@ def capture_session(symbols, day, opens, deadline, session):
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--check-window"]:
+        session = os.environ.get("SSI_CAPTURE_SESSION", "morning")
+        now = datetime.now(VN)
+        eligible = can_capture(now, session)
+        print(f"SSI {session}: capture eligible={eligible} at {now.isoformat()}.", flush=True)
+        set_output("eligible", str(eligible).lower())
+    else:
+        main()
