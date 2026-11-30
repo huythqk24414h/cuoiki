@@ -46,6 +46,8 @@ def main():
     parser.add_argument("--date", default=datetime.now(VN).date().isoformat())
     parser.add_argument("--checkpoints", action="store_true")
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--require-raw", action="store_true",
+                        help="Fail the collector if either original stream is missing or empty.")
     args = parser.parse_args()
     day = date.fromisoformat(args.date).isoformat()
     if args.prepare:
@@ -96,12 +98,26 @@ def main():
         files.append(entry)
     if not files:
         print("No saved SSI data found for", day, flush=True)
+        if args.require_raw:
+            raise SystemExit("No raw SSI files to publish to GitHub Releases.")
         return
     manifest_path = folder / (run+"-"+session+"-manifest.json")
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     tag = prepare_release(day)
-    run_github(["gh", "release", "upload", tag, str(manifest_path),
+    # Publish originals first. Retrying the same attempt can replace its own partially uploaded assets.
+    run_github(["gh", "release", "upload", tag, "--clobber",
                 *(str(folder / entry["file"]) for entry in files)])
+    run_github(["gh", "release", "upload", tag, "--clobber", str(manifest_path)])
+    if args.require_raw:
+        assets = json.loads(subprocess.check_output(
+            ["gh", "release", "view", tag, "--json", "assets"], text=True))["assets"]
+        sizes = {asset["name"]: asset["size"] for asset in assets}
+        if sizes.get(manifest_path.name) != manifest_path.stat().st_size or any(
+                sizes.get(entry["file"]) != entry["compressed_bytes"] for entry in files):
+            raise SystemExit("Release assets did not match the local manifest sizes.")
+        if not all(any(marker in entry["file"] and entry.get("records", 0) > 0 for entry in files)
+                   for marker in ("-order_book_capture-", "-live_snapshots-")):
+            raise SystemExit("Archived partial evidence only; one or more original streams were empty.")
     print(json.dumps({"date":day,"files":len(files),"raw_bytes":sum(f["source_bytes"] for f in files),
                       "compressed_bytes":sum(f["compressed_bytes"] for f in files),"release":tag}), flush=True)
 

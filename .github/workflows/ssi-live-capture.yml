@@ -57,7 +57,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python -m scripts.archive_capture_release
+        run: python -m scripts.archive_capture_release --require-raw
       - name: Temporary compressed evidence backup
         if: always()
         uses: actions/upload-artifact@v4
@@ -107,7 +107,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python -m scripts.archive_capture_release
+        run: python -m scripts.archive_capture_release --require-raw
       - name: Temporary compressed evidence backup
         if: always()
         uses: actions/upload-artifact@v4
