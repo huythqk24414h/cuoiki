@@ -65,8 +65,8 @@ def publish(kind, data, ttl=None):
 
 
 def archive_book(key, snapshot):
-    # A checkpoint is immutable, including when a request is retried.
+    # Redis holds a rolling two-week checkpoint cache. Raw capture files are archived separately.
     result = redis(["SET", "liquiditylab:" + key,
-                    json.dumps(snapshot, allow_nan=False, separators=(",", ":")), "NX"])
+                    json.dumps(snapshot, allow_nan=False, separators=(",", ":")), "EX", 14 * 86400, "NX"])
     if result not in ("OK", None):
         raise RuntimeError("Market store did not acknowledge checkpoint")

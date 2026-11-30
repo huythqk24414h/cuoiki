@@ -1,0 +1,37 @@
+name: SSI Temporary Session Watch
+on:
+  schedule:
+    # 07:52, 08:23, 08:49 and 11:53, 12:19, 12:43 ICT.
+    - cron: '52 0 30 11 *'
+    - cron: '23,49 1 30 11 *'
+    - cron: '53 4 30 11 *'
+    - cron: '19,43 5 30 11 *'
+    - cron: '52 0 1-11 12 *'
+    - cron: '23,49 1 1-11 12 *'
+    - cron: '53 4 1-11 12 *'
+    - cron: '19,43 5 1-11 12 *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ssi-temporary-session-watch.yml']
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: ssi-temporary-session-${{ (contains(github.event.schedule || '', ' 4 ') || contains(github.event.schedule || '', ' 5 ')) && 'afternoon' || github.event_name == 'schedule' && 'morning' || 'on-demand' }}
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 235
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      SSI_WATCH_ORDER_BOOK: 'true'
+      SSI_WATCH_UNTIL: '2026-12-11'
+      SSI_WATCH_SESSION: ${{ (contains(github.event.schedule || '', ' 4 ') || contains(github.event.schedule || '', ' 5 ')) && 'afternoon' || github.event_name == 'schedule' && 'morning' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m scripts.watch_session_collectors

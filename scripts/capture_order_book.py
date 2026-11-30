@@ -15,6 +15,8 @@ from scripts.market_store import archive_book, publish, redis
 from src.ssi_client import SSIReadonly
 from src.depth_watch import source_sample, source_window
 
+LIVE_PUBLISH_SECONDS = 8
+
 
 def full_book(quote):
     try:
@@ -190,7 +192,7 @@ def capture_session(symbols, day, opens, deadline, session):
                         "session_flag_at": flag_time.isoformat() if flag_time else None,
                         "connection_epoch": epoch, "quote": quote,
                     }) + "\n")
-                if publisher and time.monotonic() - last_publish >= 3 and (pending is None or pending.done()):
+                if publisher and time.monotonic() - last_publish >= LIVE_PUBLISH_SECONDS and (pending is None or pending.done()):
                     if pending and pending.exception():
                         print(f"Live publish failed: {type(pending.exception()).__name__}", flush=True)
                     last_publish = time.monotonic()
