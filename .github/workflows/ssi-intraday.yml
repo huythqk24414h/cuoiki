@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '32 2 * * 1-5'
+    - cron: '12,32 2 * * 1-5'
     - cron: '17 3,5,6 * * 1-5'
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
   update:
     if: github.ref == 'refs/heads/main' && vars.SSI_PUBLISH_EOD == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 355
     env:
       SSI_INTRADAY_FOLLOW_SESSION: ${{ github.event_name != 'workflow_dispatch' || inputs.follow_session }}
       SSI_INTRADAY_SYMBOLS: ${{ vars.SSI_INTRADAY_SYMBOLS || 'VN30' }}

@@ -19,6 +19,13 @@
  warning.append(wt,ws,evidenceData,wn,bookLink);alerts.insertBefore(warning,alerts.children[1]);
  let warningKey;
  let chart=null,busy=false;const vn=d=>d?new Date(d).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'chưa có';
+ function intradayNotice(rows,market){
+  const now=new Date(Date.now()+7*3600000),today=now.toISOString().slice(0,10);
+  const hour=now.toISOString().slice(11,16);
+  const last=rows.at(-1)?.closed_at||rows.at(-1)?.timestamp;
+  if(now.getUTCDay()===0||now.getUTCDay()===6||hour<'09:32'||(market.range==='CUSTOM'&&market.to&&market.to<today)||last?.startsWith(today))return '';
+  return ' · SSI chưa có nến M15 phiên hôm nay trên web';
+ }
  const dailyPlot=document.querySelector('#price-chart');
  const dailyCard=dailyPlot.closest('.history-card');
  const toolbar=document.createElement('label');toolbar.textContent='Khung biểu đồ ';
@@ -69,6 +76,7 @@
      const retrieved=(intraday?data:minutes)?.retrieved_at;
      overviewStatus.textContent=last?`${symbol} · ${rows.length} kỳ · ${stamp} · Bộ lọc ${rangeLabel}${retrieved?' · Lần tải '+vn(retrieved):''}`:
        `${symbol} · ${rangeLabel} · Không có nến SSI trong khoảng này. Thử khung D nếu đang xem lịch sử xa.`;
+     if(intraday)overviewStatus.textContent+=intradayNotice(data.rows||[],market);
      if(!rows.length){ChartKit.destroy(overviewPlot);overviewRevision=undefined;return;}
      const revision=[key,rows.length,last.date,last.close_vnd,last.volume_shares,last.closed_at,data.retrieved_at,data.revision].join(':');
      if(revision===overviewRevision)return;
@@ -116,6 +124,7 @@
       rows=ChartKit.dailyRows(ChartKit.withOpenDay(daily.rows||[],r.rows||[],symbol,market.range==='CUSTOM'?market.to:null),resolution);
     }
     status.textContent=`${symbol} · ${rows.length} nến · Bộ lọc ${ChartKit.filterLabel(market)} · Nến cuối trong khoảng ${vn(rows.at(-1)?.closed_at||rows.at(-1)?.date)} · Lần tải ${vn(r.retrieved_at)}`;
+    status.textContent+=intradayNotice(r.rows||[],market);
     if(!chart)chart=echarts.init(plot);
     ChartKit.drawFinancial(chart,rows,{zoom:ChartKit.financialZoom(chart)});
    }else{

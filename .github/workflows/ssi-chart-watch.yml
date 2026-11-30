@@ -1,7 +1,9 @@
 name: SSI Chart Watch
 on:
   schedule:
+    - cron: '41,56 1 * * 1-5'
     - cron: '11,26 2 * * 1-5'
+    - cron: '04 3 * * 1-5'
     - cron: '47 5 * * 1-5'
   workflow_dispatch:
   push:
@@ -14,7 +16,7 @@ permissions:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 200
     concurrency:
       group: ssi-chart-watch-${{ github.event.schedule == '47 5 * * 1-5' && 'afternoon' || 'morning' }}
       cancel-in-progress: false
