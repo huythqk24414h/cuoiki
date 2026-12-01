@@ -75,13 +75,17 @@ class ProductionMarketTests(unittest.TestCase):
         def read(key, default=None):
             return previous if key.startswith("intraday:") else default
 
+        client = Mock()
         with patch("scripts.publish_intraday.stored", side_effect=read), \
-                patch("scripts.publish_intraday.request", return_value={"data": []}), \
+                patch("scripts.publish_intraday.update_board", side_effect=[False, True]) as board, \
+                patch("scripts.publish_intraday.time.sleep") as pause, \
                 patch("scripts.publish_intraday.fetch_minutes", return_value=[]) as fetch:
-            update_indexes_and_board(Mock(), now)
+            update_indexes_and_board(client, now)
         self.assertEqual(fetch.call_count, 3)
         for call in fetch.call_args_list:
             self.assertEqual(call.args[2], last.replace(hour=0, minute=0))
+        self.assertEqual(board.call_count, 2)
+        pause.assert_called_once_with(30)
 
     def test_liquidation_proxy_excludes_current_volume(self):
         rows = [dict(symbol="TEST", date=f"2026-01-{d:02d}", close_vnd="10",

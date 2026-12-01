@@ -88,7 +88,7 @@ def merge_candles(previous, recent, cutoff):
     return result
 
 
-def update_indexes_and_board(client, now):
+def update_board(client, now):
     day = now.date().isoformat()
     provider_day = now.strftime("%Y/%m/%d")
     try:
@@ -127,6 +127,11 @@ def update_indexes_and_board(client, now):
                 for symbol in previous_summary.get("rows", {}).keys() | rows.keys()}
     if rows:
         publish("board-summary", {"date":day, "retrieved_at":now.isoformat(), "rows":rows})
+    return bool(rows)
+
+
+def update_indexes_and_board(client, now):
+    day = now.date().isoformat()
     failures = []
     for symbol, provider in ADDITIONAL_INDEXES.items():
         try:
@@ -152,6 +157,10 @@ def update_indexes_and_board(client, now):
         except Exception as error:
             print(f"{symbol}: not updated ({safe_error(error)})", flush=True)
             failures.append(symbol)
+    if not update_board(client, now):
+        # The equity publisher runs independently and may still be writing the first batch.
+        time.sleep(30)
+        update_board(client, datetime.now(VN))
     if failures:
         raise ValueError("Failed SSI index series: " + ",".join(failures))
 
