@@ -30,12 +30,16 @@ def main():
     if now.weekday() >= 5:
         print("Weekend: no scheduled intraday collection.", flush=True)
         return 0
-    if now.time() < clock(9):
-        print("Session refresh starts at 09:32 ICT.", flush=True)
-        return 0
-
     env = {**os.environ, "SSI_INTRADAY_INCREMENTAL": "true"}
     delay = 1 if os.getenv("SSI_INTRADAY_INDEX_BOARD") == "true" else 0
+    if now.time() < clock(9, 10):
+        print("Waiting for a later workflow to start the session refresh.", flush=True)
+        return 0
+    first_check = session_ticks(now.date(), delay)[0]
+    if now < first_check:
+        print(f"First refresh: {first_check.isoformat()}", flush=True)
+        time.sleep((first_check - now).total_seconds())
+
     failures = 0
     while True:
         print(f"Refresh at {datetime.now(VN).isoformat()}", flush=True)

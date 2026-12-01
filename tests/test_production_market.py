@@ -5,7 +5,7 @@ from decimal import Decimal
 from unittest.mock import Mock, patch
 
 from scripts.market_universe import request
-from scripts.publish_intraday import closed_candles, merge_candles
+from scripts.publish_intraday import closed_candles, merge_candles, update_indexes_and_board
 from scripts.publish_market_history import FIELDS, backfill, prepare_symbol
 from src.eod_analytics import enrich_rows
 from src.ssi_stream import VN, book_metrics
@@ -65,6 +65,23 @@ class ProductionMarketTests(unittest.TestCase):
             self.assertEqual(len(closed_candles([row(29)], resolution, now)), 1)
             self.assertEqual(len(closed_candles([row(29), row(45)], resolution,
                                                 now.replace(minute=45))), 1)
+
+    def test_index_refresh_catches_up_from_last_stored_day(self):
+        now = datetime(2026, 12, 1, 13, 30, tzinfo=VN)
+        last = datetime(2026, 11, 27, 14, 30, tzinfo=VN)
+        previous = {"history_checked": "2026-11-10", "candles": {
+            "15m": [{"timestamp": last.isoformat()}],
+        }}
+        def read(key, default=None):
+            return previous if key.startswith("intraday:") else default
+
+        with patch("scripts.publish_intraday.stored", side_effect=read), \
+                patch("scripts.publish_intraday.request", return_value={"data": []}), \
+                patch("scripts.publish_intraday.fetch_minutes", return_value=[]) as fetch:
+            update_indexes_and_board(Mock(), now)
+        self.assertEqual(fetch.call_count, 3)
+        for call in fetch.call_args_list:
+            self.assertEqual(call.args[2], last.replace(hour=0, minute=0))
 
     def test_liquidation_proxy_excludes_current_volume(self):
         rows = [dict(symbol="TEST", date=f"2026-01-{d:02d}", close_vnd="10",

@@ -134,9 +134,9 @@ def update_indexes_and_board(client, now):
             candles = previous.get("candles", {})
             cutoff = (now - timedelta(days=24)).date().isoformat()
             history_checked = previous.get("history_checked")
-            first = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            if not history_checked:
-                first = datetime.fromisoformat(cutoff).replace(tzinfo=VN)
+            last = candles.get("15m", [])
+            start = max(cutoff, last[-1]["timestamp"][:10]) if history_checked and last else cutoff
+            first = datetime.fromisoformat(start).replace(tzinfo=VN)
             minutes = fetch_minutes(client, provider, first, now)
             windows = INDEX_WINDOWS.get(symbol, HOSE_WINDOWS)
             recent = {key:closed_candles(minutes, key, now, windows) for key in RESOLUTIONS}

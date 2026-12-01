@@ -43,7 +43,7 @@ def reconcile(now, *, charts_only=False):
                 jobs.append(("ssi-live-capture.yml", {
                     "session": session, "dispatch_date": now.date().isoformat(),
                 }, session))
-    if time(9,17) <= clock < time(14,48):
+    if time(9,10) <= clock < time(15,5):
         jobs.extend([("ssi-intraday.yml", {"follow_session":True}, None),
                      ("ssi-intraday-index-board.yml", {}, None)])
     if not charts_only and time(16,10) <= clock < time(19):

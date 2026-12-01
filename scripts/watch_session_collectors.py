@@ -18,7 +18,7 @@ def main():
     print("Watching SSI collectors until", deadline.isoformat(), flush=True)
     while datetime.now(VN) < deadline:
         now = datetime.now(VN)
-        if now.time() >= (clock(7) if include_books else clock(9,17)):
+        if now.time() >= (clock(7) if include_books else clock(9,10)):
             try:
                 reconcile(now, charts_only=not include_books)
             except Exception as error:
