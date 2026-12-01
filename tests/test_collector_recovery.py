@@ -29,12 +29,20 @@ class CollectorRecoveryTests(unittest.TestCase):
         client.assert_not_called()
         output.assert_not_called()
 
+    def test_automatic_dispatch_cannot_collect_on_a_later_date(self):
+        now = datetime(2026, 12, 1, 9, tzinfo=VN)
+        self.assertFalse(can_capture(now, "morning", "2026-11-30"))
+        self.assertTrue(can_capture(now, "morning", "2026-12-01"))
+        self.assertTrue(can_capture(now, "morning"))
+
     def test_missing_afternoon_starts_capture_and_both_chart_collectors(self):
         with patch("scripts.reconcile_collectors.active", return_value=False), patch("scripts.reconcile_collectors.github", return_value={"workflow_runs":[]}) as dispatch:
             started = reconcile(datetime(2026,11,18,13,20,tzinfo=VN))
         self.assertEqual(started, ["ssi-live-capture.yml", "ssi-intraday.yml", "ssi-intraday-index-board.yml"])
         requests = [call for call in dispatch.call_args_list if len(call.args) == 2]
-        self.assertEqual(requests[0].args[1]["inputs"], {"session":"afternoon"})
+        self.assertEqual(requests[0].args[1]["inputs"], {
+            "session": "afternoon", "dispatch_date": "2026-11-18",
+        })
         self.assertTrue(requests[1].args[1]["inputs"]["follow_session"])
 
     def test_active_collectors_are_preserved(self):
@@ -46,8 +54,17 @@ class CollectorRecoveryTests(unittest.TestCase):
         with patch("scripts.reconcile_collectors.active", return_value=False), patch("scripts.reconcile_collectors.github", return_value={"workflow_runs":[]}) as dispatch:
             self.assertEqual(reconcile(datetime(2026,11,21,10,tzinfo=VN)), [])
             self.assertEqual(reconcile(datetime(2026,11,18,20,tzinfo=VN)), [])
-            self.assertEqual(reconcile(datetime(2026,11,18,8,tzinfo=VN)), ["ssi-live-capture.yml"])
+            self.assertEqual(reconcile(datetime(2026,11,18,8,49,tzinfo=VN)), [])
+            self.assertEqual(reconcile(datetime(2026,11,18,8,50,tzinfo=VN)), ["ssi-live-capture.yml"])
             self.assertEqual(sum(len(call.args) == 2 for call in dispatch.call_args_list), 1)
+
+    def test_order_book_recovery_skips_lunch_and_finishes_before_close(self):
+        for hour, minute, expected in ((11, 25, False), (12, 49, False), (12, 50, True), (14, 40, False)):
+            with self.subTest(hour=hour, minute=minute), \
+                    patch("scripts.reconcile_collectors.active", return_value=False), \
+                    patch("scripts.reconcile_collectors.github", return_value={"workflow_runs": []}):
+                runs = reconcile(datetime(2026, 12, 1, hour, minute, tzinfo=VN))
+                self.assertEqual("ssi-live-capture.yml" in runs, expected)
 
     def test_an_afternoon_waiter_does_not_hide_a_missing_morning_capture(self):
         def reply(path):

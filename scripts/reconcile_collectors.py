@@ -33,10 +33,16 @@ def reconcile(now, *, charts_only=False):
     if now.weekday() >= 5:
         return []
     clock = now.time()
-    session = "morning" if time(7) <= clock < time(11,25) else "afternoon" if time(11,35) <= clock < time(14,40) else None
     jobs = []
-    if session and not charts_only:
-        jobs.append(("ssi-live-capture.yml", {"session":session}, session))
+    if not charts_only:
+        for session, earliest, latest in (
+            ("morning", time(8, 50), time(11, 25)),
+            ("afternoon", time(12, 50), time(14, 40)),
+        ):
+            if earliest <= clock < latest:
+                jobs.append(("ssi-live-capture.yml", {
+                    "session": session, "dispatch_date": now.date().isoformat(),
+                }, session))
     if time(9,17) <= clock < time(14,48):
         jobs.extend([("ssi-intraday.yml", {"follow_session":True}, None),
                      ("ssi-intraday-index-board.yml", {}, None)])

@@ -23,8 +23,10 @@ SESSION_WINDOWS = {
 }
 
 
-def can_capture(now, session):
+def can_capture(now, session, dispatch_date=""):
     earliest, _, closes = SESSION_WINDOWS[session]
+    if dispatch_date and dispatch_date != now.date().isoformat():
+        return False
     return now.weekday() < 5 and earliest <= now.time() < closes
 
 
@@ -47,7 +49,7 @@ def full_book(quote):
 def main():
     now = datetime.now(VN)
     session = os.environ.get("SSI_CAPTURE_SESSION", "morning")
-    if not can_capture(now, session):
+    if not can_capture(now, session, os.getenv("SSI_CAPTURE_DATE")):
         print(f"SSI {session}: outside the capture window at {now.isoformat()}.", flush=True)
         return
     set_output("attempted", "true")
@@ -236,7 +238,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--check-window"]:
         session = os.environ.get("SSI_CAPTURE_SESSION", "morning")
         now = datetime.now(VN)
-        eligible = can_capture(now, session)
+        eligible = can_capture(now, session, os.getenv("SSI_CAPTURE_DATE"))
         print(f"SSI {session}: capture eligible={eligible} at {now.isoformat()}.", flush=True)
         set_output("eligible", str(eligible).lower())
     else:

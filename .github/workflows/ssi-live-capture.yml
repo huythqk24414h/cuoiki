@@ -1,4 +1,5 @@
 name: SSI Live Capture
+run-name: ${{ inputs.dispatch_date && 'Automatic' || 'Manual' }} SSI Live Capture · ${{ inputs.session }}
 on:
   workflow_dispatch:
     inputs:
@@ -7,23 +8,23 @@ on:
         type: choice
         options: [morning, afternoon]
         default: morning
-  schedule:
-    - cron: '57 1 * * 1-5'
-    - cron: '57 5 * * 1-5'
-    - cron: '7 2 * * 1-5'
-    - cron: '7 6 * * 1-5'
+      dispatch_date:
+        description: Vietnam trading date for automated recovery (leave blank for manual runs)
+        type: string
+        required: false
 permissions:
   contents: write
 concurrency:
-  group: ssi-live-capture-${{ (github.event.schedule == '57 5 * * 1-5' || github.event.schedule == '7 6 * * 1-5') && 'afternoon' || inputs.session || 'morning' }}
+  group: ssi-live-capture-${{ inputs.session }}
   cancel-in-progress: false
 jobs:
   morning:
-    if: ${{ github.event.schedule == '57 1 * * 1-5' || github.event.schedule == '7 2 * * 1-5' || inputs.session == 'morning' }}
+    if: inputs.session == 'morning'
     runs-on: ubuntu-latest
     timeout-minutes: 345
     env:
       SSI_CAPTURE_SESSION: morning
+      SSI_CAPTURE_DATE: ${{ inputs.dispatch_date }}
       SSI_PUBLISH_LIVE: ${{ vars.SSI_PUBLISH_LIVE }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
@@ -77,11 +78,12 @@ jobs:
           retention-days: 2
           if-no-files-found: warn
   afternoon:
-    if: ${{ github.event.schedule == '57 5 * * 1-5' || github.event.schedule == '7 6 * * 1-5' || inputs.session == 'afternoon' }}
+    if: inputs.session == 'afternoon'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
       SSI_CAPTURE_SESSION: afternoon
+      SSI_CAPTURE_DATE: ${{ inputs.dispatch_date }}
       SSI_PUBLISH_LIVE: ${{ vars.SSI_PUBLISH_LIVE }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
